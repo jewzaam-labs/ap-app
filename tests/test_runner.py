@@ -163,3 +163,51 @@ def test_summary_tells_could_not_start_from_exit_codes():
     result = RunResult([CommandResult("x", None)])
     assert result.summary() == "failed: x (could not start)"
     assert RunResult([CommandResult("x", 2)]).summary() == "failed: x (exit 2)"
+
+
+def test_failed_kill_is_logged_and_shown(monkeypatch: pytest.MonkeyPatch, caplog):
+    import subprocess
+
+    got = Collector()
+    runner = Runner(got)
+    monkeypatch.setattr(
+        "ap_app.runner.kill_tree", lambda proc: "taskkill exit 1: denied"
+    )
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        runner._proc = proc
+        with caplog.at_level("WARNING"):
+            runner.stop()
+        assert "may still run (taskkill exit 1: denied)" in got.text()
+        assert "taskkill exit 1" in caplog.text
+    finally:
+        proc.kill()
+        proc.wait()
+
+
+def test_kill_tree_reports_a_failed_taskkill(monkeypatch: pytest.MonkeyPatch):
+    import subprocess
+
+    monkeypatch.setattr("ap_app.runner.sys.platform", "win32")
+    fake = subprocess.CompletedProcess([], 1, b"", b"Access is denied.\r\n")
+    monkeypatch.setattr("ap_app.runner.subprocess.run", lambda *a, **k: fake)
+    proc = type("P", (), {"pid": 1})()
+    warning = kill_tree(proc)  # type: ignore[arg-type]
+    assert warning == "taskkill exit 1: Access is denied."
+
+
+def test_launch_failure_and_tool_output_are_logged(
+    mods: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+):
+    with caplog.at_level("DEBUG", logger="ap_app.runner"):
+        run([Command("e", "t_exit", ("0",))], dryrun=False, stop_on_error=True)
+        assert "tool output: 'exit" in caplog.text
+
+        def boom(*args, **kwargs):
+            raise OSError("boom")
+
+        monkeypatch.setattr("ap_app.runner.subprocess.Popen", boom)
+        got = run([Command("e", "t_exit", ("0",))], dryrun=False, stop_on_error=True)
+    assert "cannot start" in caplog.text and "boom" in caplog.text
+    item = got.done().results[0]
+    assert item.exit_code is None and not item.stopped

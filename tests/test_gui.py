@@ -317,3 +317,36 @@ def test_run_logs_step_commands_exit_codes_and_summary(
         pump(root, finished(app, "2g"))
     text = caplog.text
     assert "step 2g" in text and "exit code 5" in text and "failed:" in text
+
+
+def test_quit_with_unsaved_changes_asks_and_cancel_keeps_the_app(
+    app: AppController, box, monkeypatch
+):
+    app.main.config_view.vars["unknown_target"].set("NONE")
+    assert app._dirty
+    box.askyesnocancel.return_value = None
+    gone = mock.MagicMock()
+    monkeypatch.setattr(app, "root", gone)
+    app.quit()
+    box.askyesnocancel.assert_called_once()
+    gone.destroy.assert_not_called()
+    assert app._dirty
+
+
+@pytest.mark.parametrize("answer, saved", [(True, True), (False, False)])
+def test_quit_saves_or_discards_unsaved_changes(
+    app: AppController, box, monkeypatch, answer: bool, saved: bool
+):
+    app.main.config_view.vars["unknown_target"].set("NONE")
+    box.askyesnocancel.return_value = answer
+    gone = mock.MagicMock()
+    monkeypatch.setattr(app, "root", gone)
+    app.quit()
+    gone.destroy.assert_called_once()
+    assert (app.settings.unknown_target == "NONE") is saved
+
+
+def test_quit_without_changes_does_not_ask(app: AppController, box, monkeypatch):
+    monkeypatch.setattr(app, "root", mock.MagicMock())
+    app.quit()
+    box.askyesnocancel.assert_not_called()

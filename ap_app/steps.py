@@ -54,9 +54,14 @@ class Context:
         self._bad = {item.split(":")[0]: item for item in bad}
         self.problems: list[str] = []
 
+    def problem(self, text: str) -> None:
+        """Record a problem once, however often a builder asks."""
+        if text not in self.problems:
+            self.problems.append(text)
+
     def path(self, key: str) -> str:
-        if key in self._bad and self._bad[key] not in self.problems:
-            self.problems.append(self._bad[key])
+        if key in self._bad:
+            self.problem(self._bad[key])
         return self._paths[key]
 
     def expand(self, text: str) -> str:
@@ -64,7 +69,7 @@ class Context:
         text, unknown = paths.expand(text, self._names)
         if unknown:
             why = paths.describe_unresolved(unknown[0], self._names)
-            self.problems.append(f"{why} in '{text}'")
+            self.problem(f"{why} in '{text}'")
         return text
 
     def cal_out(self, kind: str) -> str:
@@ -77,7 +82,7 @@ class Context:
         names = self.settings.enabled_rigs()
         for name in names:
             if not config.RIG_NAME.match(name):
-                self.problems.append(f"rig '{name}': not a valid rig folder name")
+                self.problem(f"rig '{name}': not a valid rig folder name")
         return [
             (name, self.settings.rigs[name], os.path.join(root, name))
             for name in names
@@ -87,7 +92,7 @@ class Context:
     def keys(self, name: str) -> tuple[str, ...]:
         keys = getattr(self.settings, name)
         if not keys:
-            self.problems.append(f"{name}: no header keys set")
+            self.problem(f"{name}: no header keys set")
         return tuple(keys)
 
 
@@ -146,7 +151,7 @@ def build_prepare(ctx: Context) -> list[Command]:
     commands: list[Command] = []
     pair = (s.discover_source.strip(), s.discover_reference.strip())
     if any(pair) and not all(pair):
-        ctx.problems.append(
+        ctx.problem(
             "discover target names: set both source and reference, or neither (Config)"
         )
     if all(pair):

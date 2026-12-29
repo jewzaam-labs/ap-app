@@ -72,6 +72,12 @@ class AppController:
             "Quit", "A step is running. Stop it and quit?"
         ):
             return
+        if self._dirty:
+            answer = messagebox.askyesnocancel(
+                "Unsaved changes", "Save the changes before quitting?"
+            )
+            if answer is None or (answer and not self.save()):
+                return
         self.runner.stop()  # no join: the worker may be waiting for this thread
         geometry = self.main.geometry()
         if geometry != self.settings.geometry:
@@ -243,12 +249,13 @@ class AppController:
             view.write(value, tag="cmd" if value.startswith("$ ") else None)
         elif kind == "end":
             result: CommandResult = value
-            logger.info(
-                "step %s: %s exit code %s",
-                self._step_id(),
-                result.label,
-                result.exit_code,
-            )
+            if result.stopped:
+                outcome = "stopped"
+            elif result.exit_code is None:
+                outcome = "could not start"
+            else:
+                outcome = f"exit code {result.exit_code}"
+            logger.info("step %s: %s %s", self._step_id(), result.label, outcome)
             if result.exit_code not in (0, None):
                 view.write(f"exit code {result.exit_code}\n", tag="bad")
         elif kind == "done":

@@ -141,3 +141,17 @@ def test_rig_names_that_are_not_one_path_component_are_dropped(tmp_path: Path):
     loaded, warnings = load_settings(path)
     assert list(loaded.rigs) == [good]
     assert sum("not a valid rig folder name" in w for w in warnings) == 4
+
+
+def test_every_dropped_item_is_logged(tmp_path: Path, caplog):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"bogus": 1, "geometry": 5}), encoding="utf-8")
+    with caplog.at_level("WARNING", logger="ap_app.settings"):
+        load_settings(path)
+    assert "unknown key 'bogus'" in caplog.text
+    assert "bad value for 'geometry'" in caplog.text
+    caplog.clear()
+    path.write_text("{not json", encoding="utf-8")
+    with caplog.at_level("WARNING", logger="ap_app.settings"):
+        load_settings(path)
+    assert "Defaults loaded" in caplog.text

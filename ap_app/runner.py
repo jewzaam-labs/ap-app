@@ -27,6 +27,7 @@ WINDOWS = sys.platform == "win32"
 class CommandResult:
     label: str
     exit_code: int | None  # None: could not start, or stopped before it ended
+    stopped: bool = False  # exit_code None and this False: could not start
 
 
 @dataclass
@@ -49,21 +50,27 @@ class RunResult:
         return f"ok ({len(self.results)} command(s), exit 0)"
 
 
-def kill_tree(proc: "subprocess.Popen[bytes]") -> None:
-    """Kill the process and everything it started (PixInsight, workers)."""
+def kill_tree(proc: "subprocess.Popen[bytes]") -> str | None:
+    """Kill the process and everything it started (PixInsight, workers).
+    Returns a warning when the tree may still run, else None."""
     try:
         if sys.platform == "win32":
-            subprocess.run(
+            done = subprocess.run(
                 ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
                 capture_output=True,
                 timeout=20,
                 check=False,
             )
+            if done.returncode != 0:
+                detail = done.stderr.decode("utf-8", "replace").strip()
+                return f"taskkill exit {done.returncode}: {detail}"
         else:
             os.killpg(proc.pid, signal.SIGKILL)
     except OSError, subprocess.SubprocessError:
         logger.debug("kill failed", exc_info=True)
         proc.kill()
+        return "could not kill the whole process tree, killed the main process only"
+    return None
 
 
 def _clean(text: str) -> str:
@@ -112,7 +119,13 @@ class Runner:
         with self._lock:
             proc = self._proc
         if proc is not None and proc.poll() is None:
-            kill_tree(proc)
+            self._kill(proc)
+
+    def _kill(self, proc: "subprocess.Popen[bytes]") -> None:
+        warning = kill_tree(proc)
+        if warning:
+            logger.warning("kill_tree pid %s: %s", proc.pid, warning)
+            self._emit("output", f"warning: the tool may still run ({warning})\n")
 
     def send(self, text: str) -> bool:
         """Answer a prompt of the running tool; False when nothing can take it."""
@@ -135,7 +148,8 @@ class Runner:
                 break
             self._emit("start", command.label)
             code = self._run_one(command, dryrun)
-            item = CommandResult(command.label, None if self._stop.is_set() else code)
+            stopped = self._stop.is_set()
+            item = CommandResult(command.label, None if stopped else code, stopped)
             result.results.append(item)
             self._emit("end", item)
             if stop_on_error and code != 0:
@@ -165,12 +179,13 @@ class Runner:
         try:
             proc = subprocess.Popen(argv, **kwargs)  # no shell: argv is a list
         except OSError as exc:
+            logger.error("cannot start %s: %s", argv, exc)
             self._emit("output", f"cannot start: {exc}\n")
             return None
         with self._lock:
             self._proc = proc
         if self._stop.is_set():  # Stop pressed while starting
-            kill_tree(proc)
+            self._kill(proc)
         try:
             if proc.stdout is not None:
                 self._pump(proc.stdout)
@@ -189,4 +204,5 @@ class Runner:
                 break
             text = _clean(decoder.decode(data))
             if text:
+                logger.debug("tool output: %r", text)
                 self._emit("output", text)

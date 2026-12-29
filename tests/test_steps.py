@@ -220,3 +220,20 @@ def test_enabled_rig_with_a_bad_name_blocks_the_step(settings: Settings):
     assert (
         p.commands == [] and "rig '../evil': not a valid rig folder name" in p.problems
     )
+
+
+def test_a_problem_is_reported_once_however_often_it_is_hit(settings: Settings):
+    settings.keys_light = []
+    settings.keys_flat = []
+    ctx = steps.Context(settings)
+    ctx.keys("keys_light")
+    ctx.keys("keys_light")
+    ctx.keys("keys_flat")
+    assert ctx.problems == [
+        "keys_light: no header keys set",
+        "keys_flat: no header keys set",
+    ]
+    settings.rigs["bad/name"] = RigSettings(enabled=True)
+    ctx.rigs()
+    ctx.rigs()
+    assert ctx.problems.count("rig 'bad/name': not a valid rig folder name") == 1

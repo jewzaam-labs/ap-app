@@ -131,9 +131,9 @@ def backup_unusable(target: Path) -> Path | None:
 def _unusable(target: Path, why: str) -> tuple[Settings, list[str]]:
     backup = backup_unusable(target)
     where = f"saved a copy as {backup.name}" if backup else "could NOT save a copy"
-    return Settings(), [
-        f"{target.name} was not used ({why}); {where}. Defaults loaded."
-    ]
+    message = f"{target.name} was not used ({why}); {where}. Defaults loaded."
+    logger.warning("%s", message)
+    return Settings(), [message]
 
 
 def load_settings(path: Path | None = None) -> tuple[Settings, list[str]]:
@@ -173,6 +173,8 @@ def load_settings(path: Path | None = None) -> tuple[Settings, list[str]]:
     dropped.extend(f"unknown key '{k}'" for k in sorted(raw.keys() - known))
     if not dropped:
         return settings, []
+    for item in dropped:
+        logger.warning("settings %s: %s", target.name, item)
     backup = backup_unusable(target)
     where = f"A copy was saved as {backup.name}." if backup else "No copy was saved."
     return settings, [f"Some of {target.name} was not used. {where}"] + dropped
