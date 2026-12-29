@@ -1,0 +1,33 @@
+"""Display scale override validation."""
+
+from unittest import mock
+
+import pytest
+
+from ap_app import dpi
+
+
+@pytest.fixture(autouse=True)
+def detected_100_percent(monkeypatch):
+    monkeypatch.setattr(dpi, "detect_scale_factor", lambda root: 1.0)
+
+
+def fake_root() -> mock.MagicMock:
+    return mock.MagicMock()
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -1.0, 0.0, 0.1, 100.0])
+def test_unusable_override_falls_back_to_detection(bad, caplog):
+    root = fake_root()
+    assert dpi.apply_dpi_scaling(root, override=bad) == 1.0
+    assert "ignoring the display scale" in caplog.text
+
+
+@pytest.mark.parametrize("env", ["nan", "inf", "99", "abc"])
+def test_unusable_env_override_falls_back(env, monkeypatch):
+    monkeypatch.setenv(dpi.ENV_VAR, env)
+    assert dpi.apply_dpi_scaling(fake_root()) == 1.0
+
+
+def test_sane_override_is_used():
+    assert dpi.apply_dpi_scaling(fake_root(), override=1.5) == 1.5

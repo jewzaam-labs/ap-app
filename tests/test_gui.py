@@ -362,3 +362,28 @@ def test_failed_command_output_is_logged_at_warning(
         pump(root, finished(app, "2g"))
     warned = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
     assert any("failed:" in m and "exit code 5" in m and "stub" in m for m in warned)
+
+
+def test_failed_and_stopped_previews_are_highlighted(app: AppController):
+    view = app.main.checklist
+    for text, bad in (
+        ("preview failed (exit 5)", True),
+        ("preview stopped", True),
+        ("failed", True),
+        ("preview ok", False),
+    ):
+        app.status["2g"] = text
+        view.refresh()
+        assert ("bad" in view.tree.item("2g", "tags")) is bad, text
+
+
+def test_answer_with_no_tool_waiting_says_so_and_keeps_the_text(
+    app: AppController, caplog
+):
+    view = app.main.checklist
+    view.answer.set("y")
+    with caplog.at_level("INFO", logger="ap_app.checklist_view"):
+        view._send("y")
+    assert view.answer.get() == "y"
+    assert "No tool is waiting for input" in app.main.status.cget("text")
+    assert "no tool is waiting" in caplog.text

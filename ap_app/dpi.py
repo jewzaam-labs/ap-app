@@ -1,6 +1,7 @@
 """Display scaling: Windows DPI awareness, scale detection, pixel helpers."""
 
 import logging
+import math
 import os
 import re
 import sys
@@ -9,6 +10,7 @@ logger = logging.getLogger(__name__)
 
 ENV_VAR = "AP_APP_SCALE"
 BASE_DPI = 96.0  # 100 % display scaling
+MIN_SCALE, MAX_SCALE = 0.5, 8.0  # sane range for an override
 MIN_FACTOR = 1.05  # smaller differences are rounding noise
 
 
@@ -64,8 +66,15 @@ def apply_dpi_scaling(root, *, override=None):
     150 % whatever the display says."""
     if override is None and os.environ.get(ENV_VAR):
         override = _number(os.environ[ENV_VAR])
-    if override is not None and not override > 0:
-        logger.warning("ignoring the display scale %r: not a number above 0", override)
+    if override is not None and not (
+        math.isfinite(override) and MIN_SCALE <= override <= MAX_SCALE
+    ):
+        logger.warning(
+            "ignoring the display scale %r: not a number from %s to %s",
+            override,
+            MIN_SCALE,
+            MAX_SCALE,
+        )
         override = None
     if override is not None:
         root.tk.call("tk", "scaling", BASE_DPI / 72 * override)

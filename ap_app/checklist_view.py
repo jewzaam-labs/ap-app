@@ -1,8 +1,9 @@
 """The Checklist tab: steps, what a step will run, live output, prompt answers."""
 
+import logging
 import subprocess
-from functools import partial
 import tkinter as tk
+from functools import partial
 from tkinter import ttk
 from typing import TYPE_CHECKING
 
@@ -22,6 +23,8 @@ from ap_app.widgets import (
 
 if TYPE_CHECKING:
     from ap_app.controller import AppController
+
+logger = logging.getLogger(__name__)
 
 COLUMNS = (
     ("done", "Done", 60),
@@ -139,7 +142,9 @@ class ChecklistView:
             status = c.status.get(step.id, "")
             if step.manual and not status:
                 status = "manual: tick when done"
-            tag = "bad" if status.startswith(("failed", "stopped")) else ""
+            # previews prefix the status with "preview "
+            bad = status.removeprefix("preview ").startswith(("failed", "stopped"))
+            tag = "bad" if bad else ""
             tags = [t for t in (tag, "manual" if step.manual and not done else "") if t]
             if done and not tag:
                 tags.append("ok")
@@ -238,3 +243,6 @@ class ChecklistView:
         if self._controller.send(text):
             self.write(text + "\n", tag="cmd")
             self.answer.set("")
+        else:
+            logger.info("answer not sent: no tool is waiting for input")
+            self._controller.main.set_status("No tool is waiting for input")
