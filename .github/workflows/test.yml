@@ -1,0 +1,40 @@
+# Linux only: the app runs on Windows, the tests do not need it (GUI tests run under xvfb).
+name: test
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main]
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: 'pip'
+
+      - name: Install tkinter and a virtual display
+        run: sudo apt-get update && sudo apt-get install -y python3-tk xvfb
+
+      - name: Install dependencies
+        run: make install-dev PY_SYS=python
+
+      - name: Run tests with coverage
+        env:
+          AP_APP_REQUIRE_DISPLAY: "1"   # GUI tests must run in CI, not skip
+        run: xvfb-run -a -s "-screen 0 1920x1440x24" make test-coverage
