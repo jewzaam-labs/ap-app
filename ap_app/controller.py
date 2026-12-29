@@ -17,6 +17,7 @@ from ap_app.sync_window import SyncWindow
 
 logger = logging.getLogger(__name__)
 DRAIN_MS = 50  # only ticks while a step runs
+NOT_SAVED = "Not saved to disk (see the log)."
 
 
 class AppController:
@@ -39,7 +40,7 @@ class AppController:
         self.dpi_scale = dpi.apply_dpi_scaling(self.root, override=dpi_scale)
         self.root.withdraw()  # only the Toplevel windows are shown
         self.status: dict[str, str] = {}  # step id -> last result text
-        self.found: list[str] = paths.scan_rigs(self._data_root())
+        self.found, self.scan_error = paths.read_rigs(self._data_root())
         self._loading = False
         self._dirty = False
         self._run_step: Step | None = None
@@ -93,7 +94,7 @@ class AppController:
         self._loading = True
         try:
             self.main.config_view.load(self.settings)
-            self.main.rigs.load(self.settings, self.found)
+            self.main.rigs.load(self.settings, self.found, self.scan_error)
         finally:
             self._loading = False
         self._set_dirty(False)
@@ -130,10 +131,12 @@ class AppController:
             messagebox.showerror("Cannot save", str(exc))
             return False
         self.settings = new
-        self.found = paths.scan_rigs(self._data_root())
+        self.found, self.scan_error = paths.read_rigs(self._data_root())
         ok = self._write()
         self._load_views()
-        self.main.set_status("Saved." if ok else "Not saved to disk.")
+        if not ok:
+            self._set_dirty(True)  # the edits are in use but not on disk
+        self.main.set_status("Saved." if ok else NOT_SAVED)
         return ok
 
     def revert(self) -> None:
@@ -154,8 +157,10 @@ class AppController:
             done.remove(step_id)
         else:
             done.append(step_id)
-        self._write(report=False)
+        ok = self._write(report=False)
         self.main.checklist.refresh()
+        if not ok:
+            self.main.set_status(NOT_SAVED)
 
     def reset_checklist(self) -> None:
         if self.running:
@@ -163,8 +168,10 @@ class AppController:
         if messagebox.askyesno("Reset checklist", "Clear all ticks and results?"):
             self.settings.done = []
             self.status.clear()
-            self._write(report=False)
+            ok = self._write(report=False)
             self.main.checklist.refresh()
+            if not ok:
+                self.main.set_status(NOT_SAVED)
 
     def start(self, step: Step, *, dryrun: bool) -> bool:
         """Run or preview a tool step; False when nothing was started."""
@@ -184,6 +191,13 @@ class AppController:
             ):
                 return False
         self._run_step, self._run_dry = step, dryrun
+        logger.info(
+            "step %s (%s) %s: %d command(s)",
+            step.id,
+            step.title,
+            "preview" if dryrun else "run",
+            len(plan.commands),
+        )
         self.status[step.id] = "previewing..." if dryrun else "running..."
         view.clear_output()
         view.refresh()
@@ -223,15 +237,25 @@ class AppController:
     def _handle(self, kind: str, value: Any) -> None:
         view = self.main.checklist
         if kind == "start":
+            logger.info("step %s: command: %s", self._step_id(), value)
             view.write(f"\n=== {value} ===\n", tag="cmd")
         elif kind == "output":
             view.write(value, tag="cmd" if value.startswith("$ ") else None)
         elif kind == "end":
             result: CommandResult = value
+            logger.info(
+                "step %s: %s exit code %s",
+                self._step_id(),
+                result.label,
+                result.exit_code,
+            )
             if result.exit_code not in (0, None):
                 view.write(f"exit code {result.exit_code}\n", tag="bad")
         elif kind == "done":
             self._finish(value)
+
+    def _step_id(self) -> str:
+        return self._run_step.id if self._run_step else "?"
 
     def _finish(self, result: RunResult) -> None:
         step = self._run_step
@@ -239,16 +263,19 @@ class AppController:
             return
         prefix = "preview " if self._run_dry else ""
         self.status[step.id] = prefix + result.summary()
+        logger.info("step %s finished: %s", step.id, self.status[step.id])
+        saved = True
         if not self._run_dry and result.ok and step.id not in self.settings.done:
             self.settings.done.append(step.id)
-            self._write(report=False)
+            saved = self._write(report=False)
         view = self.main.checklist
         view.write(
             f"\n{step.id} {self.status[step.id]}\n", tag="cmd" if result.ok else "bad"
         )
         view.refresh()
         view.set_buttons(running=False)
-        self.main.set_status(f"{step.id}: {self.status[step.id]}")
+        note = "" if saved else f" - {NOT_SAVED}"
+        self.main.set_status(f"{step.id}: {self.status[step.id]}{note}")
 
     # ---- rigs ----------------------------------------------------------------
     def sync(self) -> None:
@@ -256,7 +283,13 @@ class AppController:
         if self._dirty and not self.save():
             return
         root = self._data_root()
-        self.found = paths.scan_rigs(root)
+        self.found, self.scan_error = paths.read_rigs(root)
+        if self.scan_error:
+            messagebox.showerror(
+                "Sync rigs", f"Cannot read DATA_ROOT {root}:\n{self.scan_error}"
+            )
+            self._load_views()
+            return
         plan = paths.sync_plan(self.found, list(self.settings.rigs))
         if not plan:
             messagebox.showinfo(
@@ -280,6 +313,8 @@ class AppController:
             self.settings.rigs[name] = RigSettings(enabled=True)
         for name in forget:
             self.settings.rigs.pop(name, None)
-        self._write()
+        ok = self._write()
         self._load_views()
+        if not ok:
+            self._set_dirty(True)
         self.main.set_status(f"Sync: added {len(add)} rig(s), forgot {len(forget)}.")

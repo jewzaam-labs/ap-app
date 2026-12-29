@@ -1,5 +1,6 @@
 """The Config tab (paths, header keys) and the Rigs tab (enable, thresholds, Sync)."""
 
+import math
 import tkinter as tk
 from collections.abc import Callable
 from tkinter import filedialog, ttk
@@ -51,6 +52,8 @@ def parse_number(text: str, what: str, *, low: float, high: float | None) -> flo
         value = float(text)
     except ValueError:
         raise ValueError(f"{what}: '{text}' is not a number") from None
+    if not math.isfinite(value):
+        raise ValueError(f"{what}: '{text}' is not a number")
     if value < low or (high is not None and value > high):
         top = f" to {high:g}" if high is not None else " or more"
         raise ValueError(f"{what}: must be {low:g}{top}")
@@ -204,7 +207,7 @@ class RigsView:
             side="right", padx=6
         )
 
-    def load(self, s: Settings, found: list[str]) -> None:
+    def load(self, s: Settings, found: list[str], scan_error: str = "") -> None:
         for child in self._grid.winfo_children():
             child.destroy()
         self.rows.clear()
@@ -214,15 +217,23 @@ class RigsView:
             )
         for r, name in enumerate(sorted(s.rigs), start=1):
             self._rig_row(r, name, s.rigs[name], name in found)
-        if s.rigs:
+        if scan_error:
+            self.hint.config(
+                text=f"Cannot read DATA_ROOT: {scan_error}. Fix it on the Config "
+                "tab, then press Sync.",
+                foreground=RED,
+            )
+        elif s.rigs:
             self.hint.config(
                 text="Per-rig steps (cull, copy masters, move to data) run for "
-                "enabled rigs only. Empty Max RMS or Max HFR skips that pass."
+                "enabled rigs only. Empty Max RMS or Max HFR skips that pass.",
+                foreground=GREY,
             )
         else:
             self.hint.config(
                 text="No rigs yet. Set DATA_ROOT on the Config tab, then press Sync "
-                "to list the rig folders found there."
+                "to list the rig folders found there.",
+                foreground=GREY,
             )
 
     def _rig_row(self, r: int, name: str, rig: RigSettings, on_disk: bool) -> None:

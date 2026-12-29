@@ -60,7 +60,7 @@ end lines with a lone `\r` are shown one update per line. Events (`start`, `outp
 
 ## Settings
 
-`%APPDATA%\ap-app\settings.json`, versioned (`version: 1`). Loading follows
+`%APPDATA%\ap-app\settings.json` (`~/.config/ap-app/settings.json` off Windows), versioned (`version: 1`). Loading follows
 standards/python/settings-persistence.md for user-authored content: missing file means
 defaults; unusable or newer-version file is copied to `.bad-<time>` and reported;
 dropped entries are listed. Saving is atomic (temp file, replace). Save is explicit

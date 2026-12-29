@@ -262,3 +262,58 @@ def test_toggle_done_and_reset(app: AppController, box):
     app.status["2a"] = "failed: x"
     app.reset_checklist()
     assert app.settings.done == [] and app.status == {}
+
+
+def _fail_writes(monkeypatch):
+    def boom(*a, **k):
+        raise OSError("read-only")
+
+    monkeypatch.setattr("ap_app.controller.save_settings", boom)
+
+
+def test_failed_write_after_a_tick_is_shown(app: AppController, monkeypatch):
+    _fail_writes(monkeypatch)
+    app.toggle_done("2b")
+    assert app.settings.done == ["2b"]  # in-memory state stays consistent
+    assert "Not saved to disk" in app.main.status.cget("text")
+
+
+def test_failed_write_after_a_run_is_shown(app: AppController, root, monkeypatch):
+    enable_rigs(app)
+    _fail_writes(monkeypatch)
+    app.start(step("2g"), dryrun=False)
+    pump(root, finished(app, "2g"))
+    assert app.settings.done == ["2g"]
+    assert "Not saved to disk" in app.main.status.cget("text")
+
+
+def test_failed_save_leaves_the_dirty_flag(app: AppController, box, monkeypatch):
+    _fail_writes(monkeypatch)
+    app.main.config_view.vars["unknown_target"].set("NONE")
+    assert app.save() is False
+    assert app._dirty and "Unsaved" in app.main.dirty.cget("text")
+    assert "Not saved to disk" in app.main.status.cget("text")
+
+
+def test_sync_of_an_unreadable_data_root_says_so(app: AppController, box):
+    app.settings.data_root = str(Path(app.settings.data_root) / "missing")
+    app.settings.rigs["Old@f5.0+Cam"] = RigSettings(enabled=True)
+    app.sync()
+    assert box.showerror.called and "Cannot read DATA_ROOT" in str(
+        box.showerror.call_args
+    )
+    assert not hasattr(app, "sync_window")  # nothing offered, rigs not forgotten
+    assert "Cannot read DATA_ROOT" in app.main.rigs.hint.cget("text")
+    assert "Old@f5.0+Cam" in app.settings.rigs
+
+
+def test_run_logs_step_commands_exit_codes_and_summary(
+    app: AppController, root, monkeypatch, caplog
+):
+    enable_rigs(app)
+    monkeypatch.setenv("AP_STUB_EXIT", "5")
+    with caplog.at_level("INFO", logger="ap_app.controller"):
+        app.start(step("2g"), dryrun=False)
+        pump(root, finished(app, "2g"))
+    text = caplog.text
+    assert "step 2g" in text and "exit code 5" in text and "failed:" in text

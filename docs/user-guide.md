@@ -66,7 +66,8 @@ and rigs no longer on disk (tick to forget). Space toggles the highlighted row.
 
 Path rows take a folder or file; **Browse...** picks one. Header keys are separated by
 spaces or commas. "Optional: discover target names" runs `ap_discover_targetname`
-first in 2a when both folders are set.
+first in 2a when both folders are set. Setting only one of the two blocks 2a with a
+message.
 
 A damaged `settings.json` is never overwritten silently: it is copied to
 `settings.json.bad-<time>`, the app tells you, and starts with defaults.

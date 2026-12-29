@@ -38,14 +38,20 @@ DEFAULT_MAX_HFR = 4.0
 DEFAULT_HFR_ACCEPT_PERCENT = 10.0
 
 # <optic>@f<ratio>+<camera>, e.g. C9E@f10.0+ZWO ASI2600MM Pro
-RIG_NAME = re.compile(r"^[^@+\\/]+@f\d+(\.\d+)?\+.+$")
+# One path component: no separators anywhere, so a name can never leave DATA_ROOT.
+RIG_NAME = re.compile(r"^[^@+\\/]+@f\d+(\.\d+)?\+[^\\/]+$")
 BLINK_DIR = "10_Blink"
 DATA_DIR = "20_Data"
 FLAT_STATE_FILE = "flat-state.yaml"
 EXCLUDE_KEEP_REGEX = r"\.keep"
 
-APPDATA = os.environ.get("APPDATA") or os.path.expanduser("~")
-DEFAULT_SETTINGS_PATH = os.path.join(APPDATA, APP_DIR_NAME, SETTINGS_FILE)
+
+def config_base() -> str:
+    """%APPDATA% on Windows; ~/.config elsewhere (never the bare home folder)."""
+    return os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), ".config")
+
+
+DEFAULT_SETTINGS_PATH = os.path.join(config_base(), APP_DIR_NAME, SETTINGS_FILE)
 
 DATA_LAYOUT_TEXT = r"""\
 Data layout the tools assume today (read only)

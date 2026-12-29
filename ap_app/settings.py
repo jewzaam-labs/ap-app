@@ -5,6 +5,7 @@ is never replaced silently: it is copied to settings.json.bad-<time>, and the
 warnings tell the user what was lost. See standards/python/settings-persistence.md."""
 
 import json
+import math
 import logging
 import shutil
 from dataclasses import asdict, dataclass, field, fields
@@ -77,7 +78,9 @@ def default_path() -> Path:
 
 
 def _is_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    return not isinstance(value, float) or math.isfinite(value)  # JSON allows NaN
 
 
 def _field_ok(default: Any, value: Any) -> bool:
@@ -161,7 +164,10 @@ def load_settings(path: Path | None = None) -> tuple[Settings, list[str]]:
     rigs = raw.get("rigs", {})
     if isinstance(rigs, dict):
         for name, entry in rigs.items():
-            settings.rigs[name] = _rig_from(entry, dropped, name)
+            if config.RIG_NAME.match(name):
+                settings.rigs[name] = _rig_from(entry, dropped, name)
+            else:
+                dropped.append(f"rig '{name}': not a valid rig folder name, dropped")
     else:
         dropped.append("'rigs' is not an object, no rigs loaded")
     dropped.extend(f"unknown key '{k}'" for k in sorted(raw.keys() - known))

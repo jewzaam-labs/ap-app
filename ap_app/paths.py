@@ -1,11 +1,13 @@
 """Path expansion and rig discovery. No tkinter here."""
 
+import logging
 import os
 import re
 from dataclasses import dataclass, field
 
 from ap_app import config
 
+logger = logging.getLogger(__name__)
 _VARIABLE = re.compile(r"%([^%\s]+)%")
 MAX_PASSES = 5  # %REJECT_DIR% may name %DATA_ROOT% which may name %Dropbox%
 
@@ -32,7 +34,16 @@ def expand(text: str, names: dict[str, str]) -> tuple[str, list[str]]:
         if new == text:
             break
         text = new
+    # A defined name still in the text after the passes means a cycle (%A% -> %B%
+    # -> %A%) or nesting deeper than MAX_PASSES: report it, never keep it silently.
+    unknown.extend(m for m in _VARIABLE.findall(text) if m.upper() in lookup)
     return text, sorted(set(unknown))
+
+
+def describe_unresolved(name: str, names: dict[str, str]) -> str:
+    """Plain words for a name expand() could not resolve."""
+    defined = name.upper() in {k.upper() for k in (*os.environ, *names)}
+    return f"{'circular' if defined else 'unknown'} variable %{name}%"
 
 
 def resolve_paths(raw: dict[str, str]) -> tuple[dict[str, str], list[str]]:
@@ -46,21 +57,31 @@ def resolve_paths(raw: dict[str, str]) -> tuple[dict[str, str], list[str]]:
         if not value.strip():
             problems.append(f"{key}: not set")
         elif unknown:
-            problems.append(f"{key}: unknown variable %{unknown[0]}%")
+            problems.append(f"{key}: {describe_unresolved(unknown[0], names)}")
     return resolved, problems
 
 
-def scan_rigs(data_root: str) -> list[str]:
-    """Rig folders directly under data_root: names shaped <optic>@f<ratio>+<camera>."""
+def read_rigs(data_root: str) -> tuple[list[str], str]:
+    """Rig folders directly under data_root (names shaped <optic>@f<ratio>+<camera>)
+    and an error text, empty when the folder was read."""
     try:
         entries = os.listdir(data_root)
-    except OSError:
-        return []
-    return sorted(
-        name
-        for name in entries
-        if config.RIG_NAME.match(name) and os.path.isdir(os.path.join(data_root, name))
+    except OSError as exc:
+        logger.warning("cannot read DATA_ROOT %s: %s", data_root, exc)
+        return [], str(exc)
+    return (
+        sorted(
+            name
+            for name in entries
+            if config.RIG_NAME.match(name)
+            and os.path.isdir(os.path.join(data_root, name))
+        ),
+        "",
     )
+
+
+def scan_rigs(data_root: str) -> list[str]:
+    return read_rigs(data_root)[0]
 
 
 @dataclass

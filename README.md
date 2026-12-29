@@ -39,7 +39,7 @@ A Windows `.exe` installer is a later item.
 Keys: `Ctrl+1..4` tabs, `Ctrl+P` preview, `Ctrl+R` run, `Ctrl+.` stop, `Space`
 ticks the selected step, `Ctrl+S` save, `F5` sync rigs.
 
-Settings live in `%APPDATA%\ap-app\settings.json` (override with `--config`).
+Settings live in `%APPDATA%\ap-app\settings.json` (`~/.config/ap-app/settings.json` off Windows; override with `--config`).
 Paths may use `%NAME%` (an environment variable such as `%Dropbox%`, or another
 Config path such as `%DATA_ROOT%`).
 

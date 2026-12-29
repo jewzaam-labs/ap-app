@@ -1,5 +1,7 @@
 """The main window: a notebook with Checklist, Rigs, Config and Data layout tabs."""
 
+import logging
+import re
 import tkinter as tk
 from collections.abc import Callable
 from tkinter import ttk
@@ -14,6 +16,8 @@ if TYPE_CHECKING:
     from ap_app.controller import AppController
 
 DEFAULT_GEOMETRY = "1180x900"
+_GEOMETRY_OK = re.compile(r"^\d+x\d+([+-]-?\d+){0,2}$")  # WxH or WxH+X+Y
+logger = logging.getLogger(__name__)
 TABS = ("Checklist", "Rigs", "Config", "Data layout")
 
 
@@ -32,7 +36,7 @@ class MainWindow:
         self._controller = controller
         self.top = tk.Toplevel(root)
         self.top.title(f"ap-app {version}".strip())
-        self.top.geometry(dpi.scale_geometry(geometry or DEFAULT_GEOMETRY, dpi_scale))
+        self._set_geometry(geometry, dpi_scale)
         self.top.protocol("WM_DELETE_WINDOW", controller.quit)
         bottom = ttk.Frame(self.top)
         bottom.pack(side="bottom", fill="x", padx=6, pady=(0, 4))
@@ -58,6 +62,18 @@ class MainWindow:
         self._build_menu()
         self._bind_keys()
         self.notebook.bind("<<NotebookTabChanged>>", lambda e: self._tab_changed())
+
+    def _set_geometry(self, saved: str, dpi_scale: float) -> None:
+        """Apply the saved size; a damaged value falls back to the default."""
+        if saved and _GEOMETRY_OK.match(saved):
+            try:
+                self.top.geometry(dpi.scale_geometry(saved, dpi_scale))
+                return
+            except tk.TclError:
+                pass
+        if saved:
+            logger.warning("ignoring saved window geometry %r", saved)
+        self.top.geometry(dpi.scale_geometry(DEFAULT_GEOMETRY, dpi_scale))
 
     def _build_menu(self) -> None:
         c = self._controller

@@ -109,3 +109,35 @@ def test_enabled_rigs_sorted():
     s = Settings(rigs={"b": RigSettings(enabled=True), "a": RigSettings(enabled=True)})
     s.rigs["c"] = RigSettings()
     assert s.enabled_rigs() == ["a", "b"]
+
+
+def test_config_base_falls_back_to_dot_config(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("APPDATA", raising=False)
+    assert config.config_base().replace("\\", "/").endswith("/.config")
+    monkeypatch.setenv("APPDATA", "/ad")
+    assert config.config_base() == "/ad"
+
+
+def test_non_finite_numbers_in_the_file_are_dropped(tmp_path: Path):
+    path = tmp_path / "settings.json"
+    path.write_text(
+        '{"discover_max_separation": NaN,'
+        ' "rigs": {"C9E@f10.0+X": {"max_rms": Infinity}}}',
+        encoding="utf-8",
+    )
+    loaded, warnings = load_settings(path)
+    assert loaded.discover_max_separation == config.DEFAULT_DISCOVER_MAX_SEPARATION
+    assert loaded.rigs["C9E@f10.0+X"].max_rms == config.DEFAULT_MAX_RMS
+    assert warnings
+
+
+def test_rig_names_that_are_not_one_path_component_are_dropped(tmp_path: Path):
+    good = "C9E@f10.0+ZWO ASI2600MM Pro"
+    names = [good, "../x@f1.0+a", "a@f1.0+../../b", "a@f1.0+b/c", "plain"]
+    path = tmp_path / "settings.json"
+    path.write_text(
+        json.dumps({"rigs": {n: {"enabled": True} for n in names}}), encoding="utf-8"
+    )
+    loaded, warnings = load_settings(path)
+    assert list(loaded.rigs) == [good]
+    assert sum("not a valid rig folder name" in w for w in warnings) == 4

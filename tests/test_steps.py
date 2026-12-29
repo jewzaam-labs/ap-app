@@ -205,3 +205,18 @@ def test_argv_is_a_list_and_runner_never_uses_a_shell():
 def test_pythonw_is_swapped_for_python(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(sys, "executable", J("py", "pythonw.exe"))
     assert steps.python_executable() == J("py", "python.exe")
+
+
+@pytest.mark.parametrize("which", ["discover_source", "discover_reference"])
+def test_half_filled_discover_pair_blocks_the_step(settings: Settings, which: str):
+    setattr(settings, which, "somewhere")
+    p = plan("2a", settings)
+    assert p.commands == [] and "set both source and reference" in p.problems[0]
+
+
+def test_enabled_rig_with_a_bad_name_blocks_the_step(settings: Settings):
+    settings.rigs["../evil"] = RigSettings(enabled=True)
+    p = plan("2g", settings)
+    assert (
+        p.commands == [] and "rig '../evil': not a valid rig folder name" in p.problems
+    )

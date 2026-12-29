@@ -43,7 +43,9 @@ class RunResult:
             return "stopped"
         bad = [r for r in self.results if r.exit_code != 0]
         if bad:
-            return f"failed: {bad[0].label} (exit {bad[0].exit_code})"
+            code = bad[0].exit_code
+            why = "could not start" if code is None else f"exit {code}"
+            return f"failed: {bad[0].label} ({why})"
         return f"ok ({len(self.results)} command(s), exit 0)"
 
 

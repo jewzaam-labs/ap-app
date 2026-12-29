@@ -63,7 +63,8 @@ class Context:
         """Expand %NAME% in a free-form path setting (the optional discover paths)."""
         text, unknown = paths.expand(text, self._names)
         if unknown:
-            self.problems.append(f"unknown variable %{unknown[0]}% in '{text}'")
+            why = paths.describe_unresolved(unknown[0], self._names)
+            self.problems.append(f"{why} in '{text}'")
         return text
 
     def cal_out(self, kind: str) -> str:
@@ -73,9 +74,14 @@ class Context:
     def rigs(self) -> list[tuple[str, RigSettings, str]]:
         """Enabled rigs: (name, settings, rig folder)."""
         root = self.path("data_root")
+        names = self.settings.enabled_rigs()
+        for name in names:
+            if not config.RIG_NAME.match(name):
+                self.problems.append(f"rig '{name}': not a valid rig folder name")
         return [
             (name, self.settings.rigs[name], os.path.join(root, name))
-            for name in self.settings.enabled_rigs()
+            for name in names
+            if config.RIG_NAME.match(name)
         ]
 
     def keys(self, name: str) -> tuple[str, ...]:
@@ -138,7 +144,12 @@ def _cull(ctx: Context, name: str, rig: RigSettings, folder: str) -> list[Comman
 def build_prepare(ctx: Context) -> list[Command]:
     s, light = ctx.settings, ctx.path("raw_light")
     commands: list[Command] = []
-    if s.discover_source.strip() and s.discover_reference.strip():
+    pair = (s.discover_source.strip(), s.discover_reference.strip())
+    if any(pair) and not all(pair):
+        ctx.problems.append(
+            "discover target names: set both source and reference, or neither (Config)"
+        )
+    if all(pair):
         commands.append(
             Command(
                 "discover target names",

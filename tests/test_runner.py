@@ -155,3 +155,11 @@ def test_env_marks_output_unbuffered(mods: Path):
     )
     got = run([Command("e", "t_env", ())], dryrun=False, stop_on_error=True)
     assert "1 utf-8" in got.text()
+
+
+def test_summary_tells_could_not_start_from_exit_codes():
+    from ap_app.runner import CommandResult, RunResult
+
+    result = RunResult([CommandResult("x", None)])
+    assert result.summary() == "failed: x (could not start)"
+    assert RunResult([CommandResult("x", 2)]).summary() == "failed: x (exit 2)"

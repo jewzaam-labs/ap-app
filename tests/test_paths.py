@@ -51,3 +51,25 @@ def test_sync_plan_new_and_gone():
     plan = paths.sync_plan(["a", "b"], ["b", "c"])
     assert (plan.new, plan.gone, bool(plan)) == (["a"], ["c"], True)
     assert not paths.sync_plan(["a"], ["a"])
+
+
+def test_expand_reports_cyclic_and_self_referencing_names(monkeypatch):
+    monkeypatch.delenv("NOPE", raising=False)
+    text, bad = paths.expand("%A%/x", {"A": "%B%", "B": "%A%"})
+    assert bad and set(bad) <= {"A", "B"} and "%" in text
+    assert paths.expand("%A%", {"A": "%A%"})[1] == ["A"]
+
+
+def test_resolve_paths_says_circular_not_unknown():
+    _, problems = paths.resolve_paths(
+        {"data_root": "%REJECT_DIR%", "reject_dir": "%DATA_ROOT%"}
+    )
+    assert any("circular variable" in p for p in problems)
+    assert not any("unknown variable" in p for p in problems)
+
+
+def test_read_rigs_reports_and_logs_an_unreadable_root(tmp_path: Path, caplog):
+    rigs, error = paths.read_rigs(str(tmp_path / "missing"))
+    assert rigs == [] and error
+    assert any(r.levelname == "WARNING" for r in caplog.records)
+    assert paths.read_rigs(str(tmp_path)) == ([], "")
