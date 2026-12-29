@@ -21,7 +21,10 @@ def set_process_dpi_aware():
     try:
         import ctypes
 
-        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # type: ignore[attr-defined]
+        shcore = ctypes.windll.shcore  # type: ignore[attr-defined]
+        hr = shcore.SetProcessDpiAwareness(1)
+        if hr:  # E_ACCESSDENIED (0x80070005) means already set, which is fine
+            logger.warning("DPI awareness not set (HRESULT %#x)", hr & 0xFFFFFFFF)
     except Exception:  # older Windows without shcore, or already set
         logger.debug("could not set DPI awareness", exc_info=True)
 

@@ -155,3 +155,10 @@ def test_every_dropped_item_is_logged(tmp_path: Path, caplog):
     with caplog.at_level("WARNING", logger="ap_app.settings"):
         load_settings(path)
     assert "Defaults loaded" in caplog.text
+
+
+def test_settings_path_fields_match_default_paths():
+    assert {k for k in config.DEFAULT_PATHS} <= set(Settings.__dataclass_fields__)
+    assert Settings().raw_light == config.DEFAULT_PATHS["raw_light"]
+    for key, value in config.DEFAULT_PATHS.items():
+        assert getattr(Settings(), key) == value
