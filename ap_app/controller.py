@@ -17,6 +17,8 @@ from ap_app.sync_window import SyncWindow
 
 logger = logging.getLogger(__name__)
 DRAIN_MS = 50  # only ticks while a step runs
+TAIL_CHARS = 50_000  # per command, kept for the log of a failure
+TAIL_LINES = 200
 NOT_SAVED = "Not saved to disk (see the log)."
 
 
@@ -45,6 +47,7 @@ class AppController:
         self._dirty = False
         self._run_step: Step | None = None
         self._run_dry = False
+        self._tail = ""  # output of the current command
         self._events: queue.Queue[tuple[str, Any]] = queue.Queue()
         self.runner = Runner(self._emit)
         self.main = MainWindow(
@@ -244,8 +247,10 @@ class AppController:
         view = self.main.checklist
         if kind == "start":
             logger.info("step %s: command: %s", self._step_id(), value)
+            self._tail = ""
             view.write(f"\n=== {value} ===\n", tag="cmd")
         elif kind == "output":
+            self._tail = (self._tail + value)[-TAIL_CHARS:]
             view.write(value, tag="cmd" if value.startswith("$ ") else None)
         elif kind == "end":
             result: CommandResult = value
@@ -256,6 +261,15 @@ class AppController:
             else:
                 outcome = f"exit code {result.exit_code}"
             logger.info("step %s: %s %s", self._step_id(), result.label, outcome)
+            if result.exit_code != 0 and not result.stopped:
+                # the pane is cleared by the next run; the log keeps what the tool said
+                logger.warning(
+                    "step %s: failed: %s (%s); last output:\n%s",
+                    self._step_id(),
+                    result.label,
+                    outcome,
+                    "\n".join(self._tail.splitlines()[-TAIL_LINES:]),
+                )
             if result.exit_code not in (0, None):
                 view.write(f"exit code {result.exit_code}\n", tag="bad")
         elif kind == "done":

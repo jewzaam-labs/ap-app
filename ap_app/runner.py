@@ -66,10 +66,13 @@ def kill_tree(proc: "subprocess.Popen[bytes]") -> str | None:
                 return f"taskkill exit {done.returncode}: {detail}"
         else:
             os.killpg(proc.pid, signal.SIGKILL)
-    except OSError, subprocess.SubprocessError:
-        logger.debug("kill failed", exc_info=True)
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.warning("kill_tree pid %s failed: %s", proc.pid, exc, exc_info=True)
         proc.kill()
-        return "could not kill the whole process tree, killed the main process only"
+        return (
+            f"could not kill the whole process tree ({exc}), "
+            "killed the main process only"
+        )
     return None
 
 

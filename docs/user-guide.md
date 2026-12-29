@@ -3,7 +3,7 @@
 ## First start
 
 1. Open the **Config** tab. Check every path. A grey `= ...` line under a path shows
-   what its `%NAME%` expands to; red means the name is unknown.
+   what its `%NAME%` expands to; red means the name is unknown or blank.
 2. Press **Save** (`Ctrl+S`).
 3. Open the **Rigs** tab and press **Sync** (`F5`). Every rig folder found directly
    under DATA_ROOT is listed (name shape `<optic>@f<ratio>+<camera>`). Apply the

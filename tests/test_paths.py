@@ -73,3 +73,13 @@ def test_read_rigs_reports_and_logs_an_unreadable_root(tmp_path: Path, caplog):
     assert rigs == [] and error
     assert any(r.levelname == "WARNING" for r in caplog.records)
     assert paths.read_rigs(str(tmp_path)) == ([], "")
+
+
+def test_blank_variable_is_reported_not_expanded(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("BLANKVAR", "  ")
+    assert paths.expand("%BLANKVAR%/x", {}) == ("%BLANKVAR%/x", ["BLANKVAR"])
+    _, problems = paths.resolve_paths(
+        {"data_root": "/d", "reject_dir": "%BLANKVAR%/r", "cal_output": "%CAL_OUTPUT%"}
+    )
+    assert "reject_dir: blank variable %BLANKVAR%" in problems
+    assert "cal_output: circular variable %CAL_OUTPUT%" in problems

@@ -4,6 +4,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import pytest
 
@@ -211,3 +212,24 @@ def test_launch_failure_and_tool_output_are_logged(
     assert "cannot start" in caplog.text and "boom" in caplog.text
     item = got.done().results[0]
     assert item.exit_code is None and not item.stopped
+
+
+def test_kill_tree_failure_keeps_the_exception_text(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    import subprocess
+
+    def boom(*args, **kwargs):
+        raise subprocess.SubprocessError("no such job")
+
+    monkeypatch.setattr("ap_app.runner.sys.platform", "win32")
+    monkeypatch.setattr("ap_app.runner.subprocess.run", boom)
+    proc = mock.Mock(pid=1)
+    with caplog.at_level("WARNING", logger="ap_app.runner"):
+        warning = kill_tree(proc)
+    proc.kill.assert_called_once()
+    assert warning == (
+        "could not kill the whole process tree (no such job), "
+        "killed the main process only"
+    )
+    assert "no such job" in caplog.text

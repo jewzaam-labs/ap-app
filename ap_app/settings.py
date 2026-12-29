@@ -193,6 +193,6 @@ def save_settings(settings: Settings, path: Path | None = None) -> None:
         logger.error("failed to save settings: %s", exc)
         try:
             tmp.unlink(missing_ok=True)
-        except OSError:
-            pass
+        except OSError as unlink_exc:
+            logger.warning("could not remove %s: %s", tmp, unlink_exc)
         raise

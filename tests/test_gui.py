@@ -350,3 +350,15 @@ def test_quit_without_changes_does_not_ask(app: AppController, box, monkeypatch)
     monkeypatch.setattr(app, "root", mock.MagicMock())
     app.quit()
     box.askyesnocancel.assert_not_called()
+
+
+def test_failed_command_output_is_logged_at_warning(
+    app: AppController, root, monkeypatch, caplog
+):
+    enable_rigs(app)
+    monkeypatch.setenv("AP_STUB_EXIT", "5")
+    with caplog.at_level("WARNING", logger="ap_app.controller"):
+        app.start(step("2g"), dryrun=False)
+        pump(root, finished(app, "2g"))
+    warned = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert any("failed:" in m and "exit code 5" in m and "stub" in m for m in warned)

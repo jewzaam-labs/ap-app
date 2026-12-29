@@ -23,7 +23,7 @@ def expand(text: str, names: dict[str, str]) -> tuple[str, list[str]]:
 
     def one(match: re.Match[str]) -> str:
         value = lookup.get(match.group(1).upper())
-        if value is None:
+        if value is None or not value.strip():  # blank would expand to a root-like path
             unknown.append(match.group(1))
             return match.group(0)
         return value
@@ -42,8 +42,11 @@ def expand(text: str, names: dict[str, str]) -> tuple[str, list[str]]:
 
 def describe_unresolved(name: str, names: dict[str, str]) -> str:
     """Plain words for a name expand() could not resolve."""
-    defined = name.upper() in {k.upper() for k in (*os.environ, *names)}
-    return f"{'circular' if defined else 'unknown'} variable %{name}%"
+    lookup = {k.upper(): v for k, v in os.environ.items()}
+    lookup.update({k.upper(): v for k, v in names.items()})
+    value = lookup.get(name.upper())
+    kind = "unknown" if value is None else "blank" if not value.strip() else "circular"
+    return f"{kind} variable %{name}%"
 
 
 def resolve_paths(raw: dict[str, str]) -> tuple[dict[str, str], list[str]]:

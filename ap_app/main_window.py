@@ -69,8 +69,8 @@ class MainWindow:
             try:
                 self.top.geometry(dpi.scale_geometry(saved, dpi_scale))
                 return
-            except tk.TclError:
-                pass
+            except tk.TclError as exc:
+                logger.warning("cannot apply saved window geometry %r: %s", saved, exc)
         if saved:
             logger.warning("ignoring saved window geometry %r", saved)
         self.top.geometry(dpi.scale_geometry(DEFAULT_GEOMETRY, dpi_scale))

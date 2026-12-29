@@ -52,8 +52,9 @@ end lines with a lone `\r` are shown one update per line. Events (`start`, `outp
 
 - Run: stop at the first non-zero exit. Preview: run all.
 - Stop: `taskkill /T /F` on Windows (process group kill elsewhere), then the rest of
-  the queue is skipped. A non-zero `taskkill` is logged and shown in the output pane
-  (the tool may still run). PixInsight, started by `ap_create_master`, is in that tree.
+  the queue is skipped. A non-zero `taskkill`, or a failed kill with its error text, is
+  logged and shown in the output pane (the tool may still run). A failed command also
+  logs its last 200 output lines at WARNING. PixInsight, started by `ap_create_master`, is in that tree.
 - stdin is a pipe, so the answer box can feed `input()` prompts.
 - `needs_console` commands (2e) use `CREATE_NEW_CONSOLE` on Windows because the
   questionary picker needs a real console.
