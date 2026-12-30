@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ap-app"
+version = "0.1.0"
+description = "Desktop checklist app that drives the ap-* astrophotography tools"
+readme = "README.md"
+requires-python = ">=3.14"
+license = {file = "LICENSE"}
+authors = [{name = "thelenorith"}]
+# One install gives the whole chain: the app runs every tool through
+# `sys.executable -m <module>`, never through PATH. The URLs use the owner
+# `jewzaam` because the tools declare ap-common that way: pip refuses two
+# different direct URLs for one package.
+dependencies = [
+    "ap-common @ git+https://github.com/jewzaam/ap-common.git",
+    "ap-preserve-header @ git+https://github.com/jewzaam/ap-preserve-header.git",
+    "ap-move-raw-light-to-blink @ git+https://github.com/jewzaam/ap-move-raw-light-to-blink.git",
+    "ap-cull-light @ git+https://github.com/jewzaam/ap-cull-light.git",
+    "ap-create-master @ git+https://github.com/jewzaam/ap-create-master.git",
+    "ap-move-master-to-library @ git+https://github.com/jewzaam/ap-move-master-to-library.git",
+    "ap-copy-master-to-blink @ git+https://github.com/jewzaam/ap-copy-master-to-blink.git",
+    "ap-move-light-to-data @ git+https://github.com/jewzaam/ap-move-light-to-data.git",
+    "ap-empty-directory @ git+https://github.com/jewzaam/ap-empty-directory.git",
+    "ap-discover-targetname @ git+https://github.com/jewzaam/ap-discover-targetname.git",
+    # Sun Valley theme for the blank-start UI (owner rdbende, MIT).
+    "sv-ttk==2.6.1",
+]
+
+[project.scripts]
+ap-app = "ap_app.__main__:main"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+    "black>=23.0",
+    "flake8>=6.0",
+    "mypy>=1.11",
+    "xenon>=0.9",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["ap_app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.black]
+target-version = ["py314"]
+
+[tool.mypy]
+python_version = "3.14"
+ignore_missing_imports = true
