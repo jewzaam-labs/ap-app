@@ -25,6 +25,8 @@ dependencies = [
     "ap-move-light-to-data @ git+https://github.com/jewzaam/ap-move-light-to-data.git",
     "ap-empty-directory @ git+https://github.com/jewzaam/ap-empty-directory.git",
     "ap-discover-targetname @ git+https://github.com/jewzaam/ap-discover-targetname.git",
+    # Sun Valley theme for the blank-start UI (owner rdbende, MIT).
+    "sv-ttk==2.6.1",
 ]
 
 [project.scripts]
