@@ -85,9 +85,10 @@ function Save-Shot([IntPtr]$h, [string]$name) {
   [void][W32]::SetForegroundWindow($h); Start-Sleep -Milliseconds 1000
   $r = New-Object W32+RECT; [void][W32]::GetWindowRect($h, [ref]$r)
   $full = New-Object Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T)
-  $g = [Drawing.Graphics]::FromImage($full); $hdc = $g.GetHdc()
-  [void][W32]::PrintWindow($h, $hdc, 2); $g.ReleaseHdc($hdc); $g.Dispose()
-  # PrintWindow leaves a black strip on the left, right and bottom (invisible resize frame)
+  # CopyFromScreen, not PrintWindow: PrintWindow keeps stale paint when a card grows
+  $g = [Drawing.Graphics]::FromImage($full)
+  $g.CopyFromScreen($r.L, $r.T, 0, 0, $full.Size); $g.Dispose()
+  # crop the invisible resize frame on the left, right and bottom
   $m = 8
   $bmp = $full.Clone((New-Object Drawing.Rectangle $m, 0, ($full.Width - 2 * $m), ($full.Height - $m)), $full.PixelFormat); $full.Dispose()
   $codec = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }

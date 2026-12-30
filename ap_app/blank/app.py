@@ -270,16 +270,20 @@ class BlankWindow:
         self.canvas.bind(
             "<Configure>", lambda e: self.canvas.itemconfigure(win, width=e.width)
         )
-        self.list.bind(
-            "<Configure>",
-            lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")),
-        )
+        self.list.bind("<Configure>", self._list_resized)
         self.canvas.bind_all(
             "<MouseWheel>", lambda e: self.canvas.yview_scroll(-e.delta // 120, "units")
         )
         self.add_btn = ttk.Button(
             self.list, text="+  Add step", command=self.open_picker
         )
+
+    def _list_resized(self, _event: tk.Event) -> None:
+        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+        # a card that grows moves the cards below it; without this the canvas keeps
+        # painting them at their old place for a while
+        self.canvas.update_idletasks()
+        self.list.update()
 
     # ---- render ----
     def state(self, step: model.Step) -> CardState:
